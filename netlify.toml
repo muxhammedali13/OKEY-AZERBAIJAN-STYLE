@@ -1,0 +1,13 @@
+# Netlify: yalnız oyun səhifəsi (statik). Oyun serveri ayrıca (Render) işləyir.
+# Netlify panelində "Environment variables" bölməsinə OKEY_SERVER = https://<render-ünvanı> yazın.
+[build]
+  command = "npm run build"
+  publish = "public"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "microphone=(self)"

@@ -1,0 +1,9 @@
+# Render: oyun serveri (WebSocket) + səhifə birlikdə. Pulsuz plan.
+services:
+  - type: web
+    name: okey101
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
