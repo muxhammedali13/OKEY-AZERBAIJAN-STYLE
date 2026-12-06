@@ -497,17 +497,36 @@ const TINT = {
 const MELD_S = 0.78, MELD_STEP = 0.82, STAGE_S = 0.86;
 let meldBoxes = [], stagedBoxes = [];
 
-function meldRows() {
-  const rows = [];
-  for (let z = -7.5; z <= 6.1; z += 1.3) {
-    let segs = [[-9.1, 9.1]];
-    if (Math.abs(z) > 6.6) segs = [[-6.6, 6.6]];
-    if (Math.abs(z) < 2.7) segs = [[-9.1, -4.4], [4.4, 9.1]];
-    for (const s of segs) rows.push({ z, a: s[0], b: s[1] });
+// Açılan əl: hər oyunçunun qrupları öz ıstakasının qabağında, piramida kimi —
+// ən uzun sıra oyunçuya yaxın, mərkəzə doğru sıralar daralır, hamısı ortalanıb.
+// Koordinatlar oyunçunun öz baxışındadır (o, +z tərəfdə oturur); masa 4 üçbucağa bölünür.
+function pyramidLayout(melds, duo) {
+  const sorted = melds.slice().sort((a, b) => b.tiles.length - a.tiles.length || a.id - b.id);
+  const scales = [MELD_S, 0.66, 0.56, 0.48];
+  for (let si = 0; si < scales.length; si++) {
+    const sc = scales[si], k = sc / MELD_S, step = MELD_STEP * k, gap = 0.45 * k, dz = 1.25 * k;
+    const rows = [];
+    for (let z = 6.3; z > (duo ? 3.0 : 2.4); z -= dz) rows.push({ z, hw: duo ? 8.2 : z - 0.6, items: [], w: 0 });
+    const last = si === scales.length - 1;
+    let ok = true;
+    for (const m of sorted) {
+      const w = m.tiles.length * step;
+      let row = rows.find(r => r.w + (r.items.length ? gap : 0) + w <= 2 * r.hw);
+      if (!row) { if (!last) { ok = false; break; } row = rows.reduce((a, b) => (b.w < a.w ? b : a)); }
+      row.w += (row.items.length ? gap : 0) + w; row.items.push(m);
+    }
+    if (!ok) continue;
+    const out = [];
+    for (const r of rows) {
+      let x = -r.w / 2;
+      for (const m of r.items) {
+        out.push({ m, tiles: m.tiles.map((t, i) => ({ t, x: x + step / 2 + i * step, z: r.z })) });
+        x += m.tiles.length * step + gap;
+      }
+    }
+    return { sc, out };
   }
-  return rows;
 }
-const ROWS = meldRows();
 
 function layout() {
   const v = S.view; if (!v || !W) return;
@@ -567,20 +586,25 @@ function layout() {
 
   // Yerdəki qruplar
   meldBoxes = [];
-  let ri = 0, x = ROWS[0].a;
-  for (const m of v.table) {
-    const w = m.tiles.length * MELD_STEP;
-    while (ri < ROWS.length && x + w > ROWS[ri].b) { ri++; if (ri < ROWS.length) x = ROWS[ri].a; }
-    const row = ROWS[Math.min(ri, ROWS.length - 1)];
-    const ownerRack = rackSlot(relOf(m.owner), 24);
-    const canAdd = myTurn() && v.phase === 'play' && v.players[S.you].opened && S.sel.size > 0 && m.kind !== 'pair';
-    m.tiles.forEach((t, i) => {
-      const pos = V3(x + MELD_STEP / 2 + i * MELD_STEP, TILE.D / 2 * MELD_S, row.z);
-      const key = 't' + t.id;
-      T.set(key, { ...flat(pos, 0), scale: MELD_S, cell: cellFor(t, okey), tint: canAdd ? TINT.can : null, ...(T.get(key) ? {} : { from: ownerRack }) });
-    });
-    meldBoxes.push({ id: m.id, kind: m.kind, x0: x - 0.2, x1: x + w + 0.2, z0: row.z - 0.9, z1: row.z + 0.9 });
-    x += w + 0.5;
+  const canAddAny = myTurn() && v.phase === 'play' && v.players[S.you].opened && S.sel.size > 0;
+  for (let owner = 0; owner < v.players.length; owner++) {
+    const mine = v.table.filter(m => m.owner === owner); if (!mine.length) continue;
+    const rel = relOf(owner), ownerRack = rackSlot(rel, 24);
+    // Daşlar mənə oxunaqlı görünsün: qarşıdakının daşları düz, yandakılarınkı yuxarıdan aşağı oxunur
+    const yaw = rel === 2 ? 0 : rel === 1 ? 3 : rel, mirror = rel === 1 || rel === 2 ? -1 : 1;
+    const { sc, out } = pyramidLayout(mine, NP() === 2);
+    const half = 0.62 * sc / MELD_S;
+    for (const { m, tiles } of out) {
+      const canAdd = canAddAny && m.kind !== 'pair';
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const { t, x, z } of tiles) {
+        const pos = toWorld(rel, mirror * x, TILE.D / 2 * sc, z);
+        const key = 't' + t.id;
+        T.set(key, { ...flat(pos, yaw), scale: sc, cell: cellFor(t, okey), tint: canAdd ? TINT.can : null, ...(T.get(key) ? {} : { from: ownerRack }) });
+        x0 = Math.min(x0, pos.x); x1 = Math.max(x1, pos.x); z0 = Math.min(z0, pos.z); z1 = Math.max(z1, pos.z);
+      }
+      meldBoxes.push({ id: m.id, kind: m.kind, x0: x0 - half, x1: x1 + half, z0: z0 - half, z1: z1 + half });
+    }
   }
 
   // Hazırlanan (staged) qruplar — mənim qarşımda
