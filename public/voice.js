@@ -35,9 +35,13 @@ const Voice = {
     return true;
   },
 
+  // Mikrofonu danışıqda razılaşdırılmış (mid-i olan) audio kanalına qoş.
+  // Cavab verən tərəfdə yalnız təklifdən gələn kanal işləkdir — əvvəllər səhv kanala qoşulurdu (birtərəfli səs).
   attachTrack(pc) {
-    const tr = pc.getTransceivers().find(t => t.receiver.track && t.receiver.track.kind === 'audio');
-    if (tr && this.track) tr.sender.replaceTrack(this.track).catch(() => {});
+    if (!this.track) return;
+    const trs = pc.getTransceivers().filter(t => t.receiver.track && t.receiver.track.kind === 'audio' && !t.stopped);
+    const tr = trs.find(t => t.mid != null) || trs[0];
+    if (tr) tr.sender.replaceTrack(this.track).catch(() => {});
   },
 
   async pttDown() {
@@ -69,12 +73,12 @@ const Voice = {
 
   signal(to, data) { this.send({ t: 'rtc', to, data }); },
 
-  makePc(peer) {
+  makePc(peer, offerer) {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     this.pcs[peer] = pc;
-    // Göndərmə+qəbul kanalı əvvəlcədən: mikrofon sonra əlavə olunur (yenidən danışıq lazım deyil)
-    pc.addTransceiver('audio', { direction: 'sendrecv' });
-    if (this.track) this.attachTrack(pc);
+    // Təklif edən: göndərmə+qəbul kanalını əvvəlcədən yaradır (mikrofon sonra əlavə olunur, yenidən danışıq lazım deyil).
+    // Cavab verən kanal yaratmır — təklifdəki kanalı götürür (bax handle 'offer').
+    if (offerer) { pc.addTransceiver('audio', { direction: 'sendrecv' }); this.attachTrack(pc); }
     pc.onicecandidate = e => { if (e.candidate) this.signal(peer, { kind: 'ice', c: e.candidate }); };
     pc.ontrack = e => {
       let a = document.getElementById('audio-' + peer);
@@ -126,7 +130,7 @@ const Voice = {
   // Qayda: kiçik nömrəli yer təklifi başladır (toqquşma olmasın)
   async offer(peer) {
     this.close(peer);
-    const pc = this.makePc(peer);
+    const pc = this.makePc(peer, true);
     await pc.setLocalDescription(await pc.createOffer());
     this.signal(peer, { kind: 'offer', sdp: pc.localDescription });
   },
@@ -140,8 +144,11 @@ const Voice = {
         if (this.mySeat < from && !this.pcs[from]) await this.offer(from);
       } else if (d.kind === 'offer') {
         this.close(from);
-        const pc = this.makePc(from);
+        const pc = this.makePc(from, false);
         await pc.setRemoteDescription(d.sdp);
+        // Təklifdən gələn audio kanalı: həm qəbul, həm göndərmə + mikrofonu buna qoş
+        for (const t of pc.getTransceivers()) if (t.receiver.track && t.receiver.track.kind === 'audio') t.direction = 'sendrecv';
+        this.attachTrack(pc);
         await this.flushIce(pc);
         await pc.setLocalDescription(await pc.createAnswer());
         this.signal(from, { kind: 'answer', sdp: pc.localDescription });
