@@ -143,7 +143,10 @@ input, select { font: inherit; padding: 8px 10px; border-radius: 9px; border: 1p
 @keyframes sbhit { 0% { background: #ffc84a; } 100% { background: rgba(255, 253, 248, 0.92); } }
 .board.cool .sbb { opacity: .45; pointer-events: none; }
 .board-cd { height: 3px; border-radius: 2px; background: #ffb300; transform-origin: left; transform: scaleX(0); }
-.board.cool .board-cd { animation: cd 1.25s linear; }
+.board-cd { transition: transform .25s linear; }
+.board-info { font-size: 11px; color: #ffd37a; text-align: center; padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.board.closed .board-info { display: none; }
+.target-row { align-items: center; flex-wrap: wrap; }
 @keyframes cd { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .board.closed { width: auto; } .board.closed .board-list, .board.closed .board-cd, .board.closed #boardStop { display: none; }
 .tag .bd.sb { background: #8e24aa; }

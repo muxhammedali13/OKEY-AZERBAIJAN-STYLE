@@ -31,12 +31,17 @@
 <section id="home" class="screen panel-screen hidden">
   <div class="card home-card">
     <h1>Okey 101</h1>
-    <p class="sub">Öz qaydalarımızla · 1001-ə qədər · bas-danış səsli söhbət</p>
+    <p class="sub">Öz qaydalarımızla · 1001 / 701 / 501 · bas-danış səsli söhbət</p>
     <label>Adınız <input id="name" maxlength="16" placeholder="Məsələn: Əli" autocomplete="nickname"></label>
     <div class="row">
       <label class="radio"><input type="radio" name="mode" value="solo" checked> 1-1-1-1 (təkbətək)</label>
       <label class="radio"><input type="radio" name="mode" value="team"> 2-2 (cütlük)</label>
       <label class="radio"><input type="radio" name="mode" value="duo"> 1v1 (iki nəfər)</label>
+    </div>
+    <div class="row target-row"><span class="dim">Oyun neçə xala qədər:</span>
+      <label class="radio"><input type="radio" name="target" value="1001" checked> 1001</label>
+      <label class="radio"><input type="radio" name="target" value="701"> 701</label>
+      <label class="radio"><input type="radio" name="target" value="501"> 501</label>
     </div>
     <button id="createBtn" class="primary big">Yeni otaq yarat</button>
     <div class="or">və ya</div>
@@ -54,7 +59,8 @@
         <li>Soldan götürülən daş həmin növbədə yerə qoyulmalıdır. Göstərici: heç kim açmayıbsa cüt açmaq üçün götürmək olar.</li>
         <li>Adi bitəndə əldəki xal × 2, okeylə/cütlə × 4. Açmayana +51, kimsə 101+ açıbsa +102.</li>
         <li>Okeyi səhvən atsa, atandan başqa hamı <b>10 saniyə</b> ərzində götürə bilər (atılmış okeyə toxunun). Sonra heç kim götürə bilməz.</li>
-        <li>1001-ə çatan uduzur.</li>
+        <li>Seçilən xala (1001, 701 və ya 501) çatan uduzur.</li>
+        <li>Açandan sonra daşı istənilən oyunçunun yerdəki qrupuna işləmək olar (məs. rəqibin 11-12-13-ünə 10 və ya 1).</li>
       </ul>
     </details>
   </div>
@@ -100,6 +106,7 @@
   <aside id="board" class="board">
     <div class="board-head"><button id="boardToggle" title="Səs düymələri">🔊 Səslər</button><button id="boardStop" title="Səsləri dayandır (yalnız sizdə)">⏹</button></div>
     <div id="boardList" class="board-list"></div>
+    <div id="boardInfo" class="board-info hidden"></div>
     <div class="board-cd"></div>
   </aside>
 
@@ -165,8 +172,8 @@
 <div id="micAsk" class="mic-ask hidden">
   <div class="card mic-card">
     <div class="mic-ic">🎙</div>
-    <h2>Mikrofon icazəsi</h2>
-    <p>Oyunda dostlarınla <b>bas-danış</b> ilə danışmaq üçün mikrofona icazə lazımdır.</p>
+    <h2>Mikrofon və səs icazəsi</h2>
+    <p>Oyunda dostlarınla <b>bas-danış</b> ilə danışmaq üçün mikrofona icazə lazımdır. <b>İcazə ver</b>ə toxunanda dostlarının səsi və səs düymələri telefonun / kompüterin <b>dinamikindən</b> eşidilir.</p>
     <p class="mic-note">Səsin <b>yalnız 🎙 düyməsini basıb saxlayanda</b> gedir (kompüterdə <b>V</b> və ya <b>Boşluq</b>). Buraxan kimi mikrofon tam susur — heç kim səni eşitmir.</p>
     <p id="micState" class="mic-state"></p>
     <div class="row">

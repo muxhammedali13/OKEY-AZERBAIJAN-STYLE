@@ -18,13 +18,8 @@ const MIME = {
 
 // Səs düymələri (yalnız səsi istifadə olunur — video fayldan da)
 const SOUND_DIR = path.join(__dirname, 'public', 'sounds');
-const SOUND_EXT = ['.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.webm', '.mp4', '.mov'];
-const SOUND_COOLDOWN = 1200; // ms — bir oyunçu 1.20 saniyədən bir
-function soundList() {
-  let files = [];
-  try { files = fs.readdirSync(SOUND_DIR).filter(f => SOUND_EXT.includes(path.extname(f).toLowerCase())).sort(); } catch {}
-  return files.map((f, i) => ({ id: i, file: '/sounds/' + encodeURIComponent(f), name: path.basename(f, path.extname(f)).replace(/^\d+[-_ .]*/, '').replace(/[_-]+/g, ' ') }));
-}
+const SOUND_COOLDOWN = 60000; // ms — bir oyunçu dəqiqədə bir səs ata bilər
+const soundList = () => require('./sounds.js').soundList(SOUND_DIR);
 
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
@@ -58,7 +53,7 @@ function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m
 
 function lobby(room) {
   return {
-    t: 'room', code: room.code, mode: room.mode, started: !!room.game,
+    t: 'room', code: room.code, mode: room.mode, target: room.target, started: !!room.game,
     seats: room.seats.map(s => s ? { name: s.name, bot: !!s.bot, online: !!(s.bot || (s.ws && s.ws.readyState === 1)), voice: !!s.voice } : null),
     host: room.host
   };
@@ -124,7 +119,8 @@ wss.on('connection', ws => {
       case 'create': {
         const c = code();
         const mode = ['team', 'duo'].includes(m.mode) ? m.mode : 'solo';
-        room = { code: c, mode, seats: new Array(mode === 'duo' ? 2 : 4).fill(null), game: null, host: 0 };
+        const target = [501, 701, 1001].includes(+m.target) ? +m.target : 1001;
+        room = { code: c, mode, target, seats: new Array(mode === 'duo' ? 2 : 4).fill(null), game: null, host: 0 };
         rooms.set(c, room);
         seat = 0;
         room.seats[0] = { name, token: crypto.randomUUID(), ws };
@@ -175,7 +171,7 @@ wss.on('connection', ws => {
       case 'start': {
         if (!room || seat !== room.host) return err('Yalnız otaq sahibi başlada bilər');
         if (room.seats.some(s => !s)) return err(`${room.seats.length} yer dolu olmalıdır (boş yerə bot qoya bilərsiniz)`);
-        if (!room.game) room.game = new Game(room.mode);
+        if (!room.game) room.game = new Game(room.mode, room.target);
         startHand(room);
         break;
       }
@@ -183,7 +179,7 @@ wss.on('connection', ws => {
         if (!room || !room.game) return;
         if (room.game.status === 'handEnd') startHand(room);
         else if (room.game.status === 'gameOver' && seat === room.host) {
-          room.game = new Game(room.mode);
+          room.game = new Game(room.mode, room.target);
           startHand(room);
         }
         break;
@@ -203,14 +199,16 @@ wss.on('connection', ws => {
         broadcast(room);
         break;
       }
-      case 'sb': { // səs düyməsi: hamı eşidir, hər oyunçu 1.2 saniyədən bir
+      case 'sb': { // səs düyməsi: hamı eşidir; bir səs gedəndə başqası gözləyir; hər oyunçu dəqiqədə bir
         if (!room || seat < 0) return;
         const s = room.seats[seat], now = Date.now();
-        if (now - (s.lastSb || 0) < SOUND_COOLDOWN) return err('Bir az gözləyin');
-        const id = m.id | 0;
-        if (!soundList()[id]) return;
+        if (now < (room.sbUntil || 0)) return err(`Səs gedir — ${Math.ceil((room.sbUntil - now) / 1000)} saniyə gözləyin`);
+        if (now - (s.lastSb || 0) < SOUND_COOLDOWN) return err(`Növbəti səs üçün ${Math.ceil((SOUND_COOLDOWN - (now - s.lastSb)) / 1000)} saniyə gözləyin`);
+        const it = soundList()[m.id | 0];
+        if (!it) return;
         s.lastSb = now;
-        for (const o of room.seats) if (o && !o.bot) send(o.ws, { t: 'sb', seat, id });
+        room.sbUntil = now + it.dur * 1000 + 300;
+        for (const o of room.seats) if (o && !o.bot) send(o.ws, { t: 'sb', seat, id: it.id, dur: it.dur, cd: SOUND_COOLDOWN });
         break;
       }
       case 'talk': { // bas-danış: kim danışır

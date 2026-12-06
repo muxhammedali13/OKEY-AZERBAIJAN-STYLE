@@ -15,10 +15,8 @@ fs.copyFileSync(path.join(three, 'build', 'three.module.js'), path.join(vend, 'b
 fs.cpSync(path.join(three, 'examples', 'jsm'), path.join(vend, 'examples', 'jsm'), { recursive: true });
 
 // 2) Səs siyahısı → public/sounds/list.json (server.js-dəki ilə eyni qayda)
-const SOUND_EXT = ['.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.webm', '.mp4', '.mov'];
 const sdir = path.join(pub, 'sounds');
-const files = fs.existsSync(sdir) ? fs.readdirSync(sdir).filter(f => SOUND_EXT.includes(path.extname(f).toLowerCase())).sort() : [];
-const list = files.map((f, i) => ({ id: i, file: '/sounds/' + encodeURIComponent(f), name: path.basename(f, path.extname(f)).replace(/^\d+[-_ .]*/, '').replace(/[_-]+/g, ' ') }));
+const list = require('../sounds.js').soundList(sdir);
 fs.writeFileSync(path.join(sdir, 'list.json'), JSON.stringify(list));
 
 // 3) Server ünvanı

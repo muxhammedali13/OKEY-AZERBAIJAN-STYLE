@@ -24,7 +24,8 @@ function shuffle(a) {
 }
 
 class Game {
-  constructor(mode) {
+  constructor(mode, target) {
+    this.target = [501, 701, 1001].includes(+target) ? +target : CFG.target; // bu xala çatan uduzur
     this.mode = mode; // 'solo' (1-1-1-1), 'team' (2-2: 0+2, 1+3) və ya 'duo' (1v1)
     this.n = mode === 'duo' ? 2 : 4; // oyunçu sayı
     this.T = makeDeck();
@@ -336,7 +337,7 @@ class Game {
     this.result = result;
     this.history.push({ hand: this.handNo, rows: result.rows });
     const st = this.standings();
-    if (st.some(s => s.total >= CFG.target)) {
+    if (st.some(s => s.total >= this.target)) {
       const best = st.reduce((a, b) => (b.total < a.total ? b : a));
       this.status = 'gameOver';
       this.result.gameWinner = best.seats;
@@ -364,7 +365,7 @@ class Game {
       pinned: seat === this.turn ? this.pinned : null, laid: this.laid,
       timeLeft: this.status === 'playing' ? Math.max(0, this.deadline - Date.now()) : null,
       result: this.result, standings: this.standings(), history: this.history, log: this.log.slice(-12),
-      cfg: CFG
+      cfg: CFG, target: this.target
     };
   }
 }

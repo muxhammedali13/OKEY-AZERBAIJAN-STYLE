@@ -35,6 +35,14 @@ const Voice = {
     return true;
   },
 
+  // Mikrofonu tam bağla (telefonda səs yenidən ucadan dinamikə keçsin). Danışanda ensureMic yenidən açır.
+  releaseMic() {
+    if (this.talking || !this.mic) return;
+    this.mic.getTracks().forEach(t => t.stop());
+    for (const pc of Object.values(this.pcs)) for (const t of pc.getTransceivers()) if (t.sender.track === this.track) t.sender.replaceTrack(null).catch(() => {});
+    this.mic = null; this.track = null; delete this.analysers.me;
+  },
+
   // Mikrofonu danışıqda razılaşdırılmış (mid-i olan) audio kanalına qoş.
   // Cavab verən tərəfdə yalnız təklifdən gələn kanal işləkdir — əvvəllər səhv kanala qoşulurdu (birtərəfli səs).
   attachTrack(pc) {

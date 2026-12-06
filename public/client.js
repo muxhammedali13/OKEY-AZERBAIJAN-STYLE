@@ -67,7 +67,7 @@ function onMsg(m) {
       break;
     case 'toast': toast(m.msg); Sfx.error(); break;
     case 'talk': S.talk[m.seat] = m.on; break;
-    case 'sb': Board.play(m.seat, m.id); break;
+    case 'sb': Board.onSb(m); break;
     case 'rtc': Voice.onSignal(m.from, m.data); break;
     case 'chat':
       addChat(`<b>${esc(m.from)}:</b> ${esc(m.text)}`);
@@ -92,7 +92,7 @@ $('name').value = (S.saved && S.saved.name) || localStorage.getItem('okeyName') 
 if (params.get('r')) $('codeIn').value = params.get('r');
 $('createBtn').onclick = () => {
   const name = $('name').value.trim(); if (!name) return toast('Adınızı yazın', true);
-  send({ t: 'create', name, mode: document.querySelector('input[name=mode]:checked').value });
+  send({ t: 'create', name, mode: document.querySelector('input[name=mode]:checked').value, target: +document.querySelector('input[name=target]:checked').value });
 };
 $('joinBtn').onclick = () => {
   const name = $('name').value.trim(); if (!name) return toast('Adınızı yazın', true);
@@ -106,7 +106,7 @@ function teamOf(i) { return S.room.mode === 'team' ? (i % 2 === 0 ? 'A komandas�
 function renderLobby() {
   const r = S.room;
   $('lobbyCode').textContent = r.code;
-  $('lobbyMode').textContent = { team: '2-2: 1 və 3-cü yer A, 2 və 4-cü yer B komandası', duo: '1v1 (iki nəfər)', solo: '1-1-1-1 (təkbətək)' }[r.mode];
+  $('lobbyMode').textContent = { team: '2-2: 1 və 3-cü yer A, 2 və 4-cü yer B komandası', duo: '1v1 (iki nəfər)', solo: '1-1-1-1 (təkbətək)' }[r.mode] + ` · ${r.target || 1001} xala qədər`;
   $('inviteLink').value = location.origin + '/?r=' + r.code;
   const box = $('seats'); box.innerHTML = '';
   r.seats.forEach((s, i) => {
@@ -130,11 +130,18 @@ $('startBtn').onclick = () => send({ t: 'start' });
 
 // ---------- Bas-danış ----------
 async function pttDown() {
+  clearTimeout(relT);
   try { Sfx.init(); await Voice.pttDown(); Sfx.talkOn(); }
   catch (e) { toast(e.message || String(e), true); $('ptt').classList.add('denied'); }
   renderPtt();
 }
-function pttUp() { if (Voice.talking) Sfx.talkOff(); Voice.pttUp(); renderPtt(); }
+const MOBILE = matchMedia('(pointer: coarse)').matches;
+let relT;
+function pttUp() {
+  if (Voice.talking) Sfx.talkOff(); Voice.pttUp(); renderPtt();
+  // Telefonda mikrofon açıq qalanda səs qulaqlıq dinamikinə keçir — danışmayanda mikrofonu buraxırıq ki, səs ucadan (kalonkadan) gəlsin
+  clearTimeout(relT); if (MOBILE) relT = setTimeout(() => { if (!Voice.talking) Voice.releaseMic(); }, 1500);
+}
 function renderPtt() {
   $('ptt').classList.toggle('on', Voice.talking);
   $('pttLobby').classList.toggle('on', Voice.talking);
@@ -202,6 +209,11 @@ $('viewBtn').onclick = () => W && W.fitCamera(true);
 async function micState() {
   try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return 'prompt'; }
 }
+function unlockSound() { // səs icazəsi: brauzer yalnız toxunuşdan sonra dinamikdən səs buraxır
+  try { Sfx.init(); } catch {}
+  Voice.resumeAudio(); Board.ensure();
+  try { const b = Board.ctx.createBuffer(1, 1, 22050), s = Board.ctx.createBufferSource(); s.buffer = b; s.connect(Board.ctx.destination); s.start(); } catch {}
+}
 async function askMic(auto) {
   const st = $('micState');
   st.className = 'mic-state'; st.textContent = 'Brauzer icazə soruşur…';
@@ -209,6 +221,7 @@ async function askMic(auto) {
     await Voice.ensureMic();
     st.className = 'mic-state ok'; st.textContent = '✓ Hazırdır! 🎙 düyməsini basıb saxla və danış.';
     renderPtt();
+    if (MOBILE) Voice.releaseMic(); // icazə yadda qalır; mikrofon yalnız danışanda açılır
     setTimeout(() => $('micAsk').classList.add('hidden'), auto ? 1400 : 900);
   } catch (e) {
     st.className = 'mic-state bad';
@@ -221,18 +234,31 @@ async function micOnEntry() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; // https deyil və ya dəstək yoxdur
   if (sessionStorage.getItem('okeyMicLater')) return;
   const s = await micState();
-  if (s === 'granted') { Voice.ensureMic().then(renderPtt).catch(() => {}); return; }
+  if (s === 'granted') { // mikrofon icazəsi var — yalnız səs (dinamik) üçün bir toxunuş istə
+    if (!MOBILE) Voice.ensureMic().then(renderPtt).catch(() => {});
+    $('micAsk').classList.remove('hidden');
+    $('micState').className = 'mic-state ok'; $('micState').textContent = '✓ Mikrofon hazırdır. Səsi açmaq üçün "İcazə ver"ə toxun.';
+    return;
+  }
   $('micAsk').classList.remove('hidden');
   if (s === 'prompt') askMic(true); // brauzerin icazə pəncərəsi izahla birlikdə dərhal açılır
   else askMic(false);
 }
-$('micAllow').onclick = () => askMic(false);
-$('micLater').onclick = () => { sessionStorage.setItem('okeyMicLater', '1'); $('micAsk').classList.add('hidden'); };
+$('micAllow').onclick = () => { unlockSound(); askMic(false); };
+$('micLater').onclick = () => { unlockSound(); sessionStorage.setItem('okeyMicLater', '1'); $('micAsk').classList.add('hidden'); };
 
-// ---------- Səs düymələri (soundboard): hamı eşidir, hər oyunçu 1.2 saniyədən bir ----------
-const SB_COOLDOWN = 1250; // serverdə 1200 ms; şəbəkə gecikməsi üçün bir az artıq
+// ---------- Səs düymələri (soundboard): hamı eşidir; bir səs gedəndə başqaları gözləyir; hər oyunçu dəqiqədə bir ----------
+const SB_COOLDOWN = 60000; // server də eyni qaydanı yoxlayır
 const Board = {
-  list: [], bufs: {}, ctx: null, gain: null, playing: {}, cdUntil: 0,
+  list: [], bufs: {}, ctx: null, gain: null, playing: {}, cdUntil: 0, busyUntil: 0, busyName: '',
+  onSb(m) {
+    const now = performance.now(), it = this.list[m.id];
+    this.busyUntil = now + (m.dur || (it && it.dur) || 8) * 1000 + 300;
+    this.busyName = it ? it.name : '';
+    if (m.seat === S.you) this.cdUntil = now + (m.cd || SB_COOLDOWN);
+    this.play(m.seat, m.id, m.dur);
+    renderBoardState();
+  },
   on: localStorage.getItem('okeySb') !== '0',
   vol: +(localStorage.getItem('okeySbVol') || 0.9),
   ensure() {
@@ -256,9 +282,9 @@ const Board = {
     renderBoard();
   },
   prefetch() { this.list.forEach((_, i) => this.buf(i).catch(() => {})); },
-  async play(seat, id) {
+  async play(seat, id, dur) {
     const it = this.list[id]; if (!it) return;
-    S.sbShow[seat] = { name: it.name, until: performance.now() + 2600 };
+    S.sbShow[seat] = { name: it.name, until: performance.now() + Math.max(2600, (dur || it.dur || 0) * 1000) };
     const btn = $('board').querySelector(`[data-id="${id}"]`);
     if (btn) { btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit'); }
     if (!this.on) return;
@@ -273,11 +299,10 @@ const Board = {
   stopAll() { for (const k in this.playing) try { this.playing[k].stop(); } catch {} this.playing = {}; },
   press(id) {
     const now = performance.now();
-    if (now < this.cdUntil) return;
-    this.cdUntil = now + SB_COOLDOWN;
-    this.ensure(); send({ t: 'sb', id });
-    const b = $('board'); b.classList.remove('cool'); void b.offsetWidth; b.classList.add('cool');
-    setTimeout(() => b.classList.remove('cool'), SB_COOLDOWN);
+    this.ensure();
+    if (now < this.busyUntil) return toast(`Səs gedir — ${Math.ceil((this.busyUntil - now) / 1000)} saniyə gözləyin`, true);
+    if (now < this.cdUntil) return toast(`Növbəti səs üçün ${Math.ceil((this.cdUntil - now) / 1000)} saniyə gözləyin`, true);
+    send({ t: 'sb', id }); // vaxtlar serverin cavabı ('sb') gələndə qoyulur
   },
   setVol(v) { this.vol = v; localStorage.setItem('okeySbVol', v); if (this.gain) this.gain.gain.value = v; },
   setOn(on) { this.on = on; localStorage.setItem('okeySb', on ? '1' : '0'); if (!on) this.stopAll(); }
@@ -291,6 +316,18 @@ function renderBoard() {
     box.appendChild(b);
   });
 }
+// Düymələrin vəziyyəti: səs gedir / mənim gözləmə vaxtım
+function renderBoardState() {
+  const now = performance.now(), b = $('board'), busy = now < Board.busyUntil, cd = now < Board.cdUntil;
+  b.classList.toggle('cool', busy || cd);
+  const lab = $('boardInfo');
+  lab.textContent = busy ? `🔊 ${Board.busyName || 'səs'} · ${Math.ceil((Board.busyUntil - now) / 1000)} s`
+    : cd ? `⏳ növbəti səs: ${Math.ceil((Board.cdUntil - now) / 1000)} s` : '';
+  lab.classList.toggle('hidden', !busy && !cd);
+  const bar = b.querySelector('.board-cd');
+  bar.style.transform = `scaleX(${cd ? (Board.cdUntil - now) / SB_COOLDOWN : 0})`;
+}
+setInterval(renderBoardState, 250);
 $('boardToggle').onclick = () => $('board').classList.toggle('closed');
 $('boardStop').onclick = () => Board.stopAll();
 if (matchMedia('(max-width: 900px), (max-height: 500px)').matches) $('board').classList.add('closed');
@@ -567,7 +604,7 @@ function layout() {
 function renderTop() {
   const v = S.view; if (!v) return;
   $('gCode').textContent = S.room ? S.room.code : '';
-  $('gHand').textContent = `· ${v.handNo}-ci əl · ${MODE_SHORT[v.mode] || v.mode}`;
+  $('gHand').textContent = `· ${v.handNo}-ci əl · ${MODE_SHORT[v.mode] || v.mode} · ${v.target || 1001}`;
   const sc = $('scores'); sc.innerHTML = '';
   const min = Math.min(...v.standings.map(s => s.total));
   for (const s of v.standings) sc.appendChild(el('span', 'sc' + (s.total === min ? ' lead' : ''), `${esc(s.seats.map(nameOf).join(' + '))}: <b>${s.total}</b>`));
@@ -881,8 +918,11 @@ function tap(c) {
       else if (top && c.seat !== S.you && isJoker(top)) act({ type: 'grab' });
       break;
     }
-    case 'meld':
-      if (mt && v.phase === 'play' && v.players[S.you].opened && S.sel.size) {
+    case 'meld': // daş işləmək: istənilən oyunçunun yerdəki qrupuna (öz və ya rəqib)
+      if (!mt || v.phase !== 'play') break;
+      if (!v.players[S.you].opened) { toast('Daş işləmək üçün əvvəlcə açmalısınız', true); break; }
+      if (!S.sel.size) { toast('Əvvəlcə ıstakadan daşı seçin, sonra yerdəki qrupa toxunun (və ya daşı qrupun üstünə sürüşdürün)'); break; }
+      {
         const ids = [...S.slots].filter(([id]) => S.sel.has(id)).sort((a, b) => a[1] - b[1]).map(([id]) => id);
         act({ type: 'add', meldId: c.meld.id, tiles: ids });
       }
