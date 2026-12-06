@@ -104,6 +104,17 @@ function find(g, c, n, skip = []) { return g.T.find(t => !t.fake && t.c === c &&
   assert.strictEqual(g.result.winner, s);
   assert.strictEqual(g.view(s).finishTile.id, keep);
 }
+// Göstərici ilə bağlamaq: soldan götürülən göstərici son daşdırsa, onunla bitirmək olar
+{
+  const g = rig(new Game('solo'));
+  const s = g.turn, ind = g.T[g.indicator];
+  const twin = g.T.findIndex((t, i) => i !== g.indicator && !t.fake && t.c === ind.c && t.n === ind.n);
+  assert(twin >= 0 && g.isIndicatorTwin(twin));
+  g.players[s].hand = [twin]; g.phase = 'play'; g.pinned = twin; g.pinnedPairsOnly = true;
+  const r = g.act(s, { type: 'finish', tile: twin });
+  assert(!r.err, 'göstərici ilə bitirmək olur: ' + r.err);
+  assert.strictEqual(g.result.winner, s);
+}
 // Səhvən atılan okey: atandan başqa hamı 10 saniyə götürə bilər
 {
   const g = rig(new Game('solo'));

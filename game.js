@@ -196,8 +196,10 @@ class Game {
         if (p.hand.length !== 1) return { err: 'Bitirmək üçün əvvəlcə bütün daşları yerə açın — sonuncu daşı göstəriciyə aparın' };
         const id = a.tile;
         if (!p.hand.includes(id)) return { err: 'Bu daş əlinizdə deyil' };
-        if (this.pinned != null) return { err: 'Soldan götürdüyünüz daşı istifadə edin və ya geri qaytarın' };
+        // Soldan götürülən göstərici ilə də bağlamaq (bitirmək) olar
+        if (this.pinned != null && !(this.pinnedPairsOnly && this.pinned === id)) return { err: 'Soldan götürdüyünüz daşı istifadə edin və ya geri qaytarın' };
         p.hand.length = 0;
+        this.pinned = null; this.pinnedPairsOnly = false;
         this.finishTile = id;
         this.okeyGrab = null;
         this.finish(seat, id);

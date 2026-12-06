@@ -114,7 +114,7 @@ export function floorTexture() {
 // ---- Daş üzləri atlası ----
 // 13 sütun x 10 sıra. 0-51: adi daşlar, 52-103: okey (joker) üzü, 104: saxta okey, 105: boş üz.
 export const ATLAS = { cols: 13, rows: 10, cellW: 160, cellH: 216 };
-export const CELL_FAKE = 104, CELL_BLANK = 105;
+export const CELL_FAKE = 104, CELL_BLANK = 105, CELL_IND = 106; // 106: göstərici (qırmızı ulduzlu), oyun boyu yenidən çəkilir
 export const TILE_COLORS = ['#b3000c', '#d27300', '#0a3d9e', '#0d0d10'];
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -148,6 +148,36 @@ function star(ctx, cx, cy, r, color) {
   ctx.lineWidth = 2; ctx.strokeStyle = '#7a5600'; ctx.stroke();
 }
 
+// Adi daş üzü
+function drawNumber(ctx, x, y, col, n, dot = true) {
+  const { cellW, cellH } = ATLAS;
+  const size = n >= 10 ? 112 : 150;
+  engraved(ctx, String(n), x + cellW / 2, y + cellH * 0.43, size, TILE_COLORS[col]);
+  if (!dot) return;
+  ctx.beginPath(); ctx.arc(x + cellW / 2, y + cellH * 0.82, 13, 0, Math.PI * 2);
+  ctx.fillStyle = TILE_COLORS[col]; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+}
+
+// Göstərici daşı: adi üz + iri qırmızı ulduz və qırmızı çərçivə (hamı bilsin ki bu göstəricidir)
+const AT = { ctx: null, tex: null, key: null };
+function drawIndicatorCell(col, n) {
+  const { cols, cellW, cellH } = ATLAS, ctx = AT.ctx;
+  const x = (CELL_IND % cols) * cellW, y = Math.floor(CELL_IND / cols) * cellH;
+  drawFaceBg(ctx, x, y, cellW, cellH, false);
+  drawNumber(ctx, x, y, col, n, false);
+  ctx.lineWidth = 12; ctx.strokeStyle = '#d0101e';
+  roundRect(ctx, x + 9, y + 9, cellW - 18, cellH - 18, 18); ctx.stroke();
+  const cx = x + cellW / 2, cy = y + cellH * 0.8, R = 30;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * 0.45 : R;
+    ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fillStyle = '#e3121f'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#6d0010'; ctx.stroke();
+}
+
 export function buildAtlas() {
   const { cols, rows, cellW, cellH } = ATLAS;
   const c = canvas(cols * cellW, rows * cellH), ctx = c.getContext('2d');
@@ -159,12 +189,7 @@ export function buildAtlas() {
         const idx = joker * 52 + col * 13 + n - 1;
         const [x, y] = cell(idx);
         drawFaceBg(ctx, x, y, cellW, cellH, !!joker);
-        const size = n >= 10 ? 112 : 150;
-        engraved(ctx, String(n), x + cellW / 2, y + cellH * 0.43, size, TILE_COLORS[col]);
-        // kiçik dairə (klassik okey daşı kimi)
-        ctx.beginPath(); ctx.arc(x + cellW / 2, y + cellH * 0.82, 13, 0, Math.PI * 2);
-        ctx.fillStyle = TILE_COLORS[col]; ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+        drawNumber(ctx, x, y, col, n);
         if (joker) {
           ctx.lineWidth = 7; ctx.strokeStyle = '#d4a017';
           roundRect(ctx, x + 8, y + 8, cellW - 16, cellH - 16, 16); ctx.stroke();
@@ -192,6 +217,7 @@ export function buildAtlas() {
   t.anisotropy = 8;
   t.generateMipmaps = true;
   t.minFilter = THREE.LinearMipmapLinearFilter;
+  AT.ctx = ctx; AT.tex = t; AT.key = null;
   return t;
 }
 
@@ -199,5 +225,11 @@ export function cellFor(t, okey) {
   if (!t) return CELL_BLANK;
   if (t.fake) return CELL_FAKE;
   const joker = okey && t.c === okey.c && t.n === okey.n;
+  // Göstərici: okeydən bir əvvəlki rəqəm, eyni rəng
+  if (okey && AT.ctx && t.c === okey.c && t.n === (okey.n === 1 ? 13 : okey.n - 1)) {
+    const key = t.c * 13 + t.n;
+    if (AT.key !== key) { AT.key = key; drawIndicatorCell(t.c, t.n); AT.tex.needsUpdate = true; }
+    return CELL_IND;
+  }
   return (joker ? 52 : 0) + t.c * 13 + t.n - 1;
 }

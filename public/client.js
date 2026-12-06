@@ -810,7 +810,8 @@ function rackMelds() {
   const v = S.view, h = handMap();
   const melds = [], pairs = [];
   let sum = 0;
-  for (const g of rackGroups().concat(S.staged)) {
+  for (const g0 of rackGroups().concat(S.staged)) {
+    const g = g0.filter(id => h[id]); // yenidən qoşulanda köhnə yer məlumatı ola bilər
     if (g.length === 2) { if (R.checkPair(g.map(id => h[id]), v.okey)) pairs.push(g); continue; }
     const b = bestSplit(g); sum += b.val; melds.push(...b.groups);
   }
@@ -1038,7 +1039,8 @@ function tap(c) {
 function miniTile(t) {
   const v = S.view;
   if (t.fake) return `<span class="mt fk">★</span>`;
-  return `<span class="mt c${t.c}${R.isJoker(t, v.okey) ? ' jk' : ''}">${t.n}</span>`;
+  const o = v.okey, ind = o && t.c === o.c && t.n === (o.n === 1 ? 13 : o.n - 1);
+  return `<span class="mt c${t.c}${R.isJoker(t, v.okey) ? ' jk' : ''}${ind ? ' ind' : ''}">${t.n}</span>`;
 }
 let overlayFor = null;
 function renderOverlay() {
