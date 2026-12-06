@@ -579,7 +579,7 @@ function statusText() {
   if (!myTurn()) return `Sıra: ${nameOf(v.turn)}`;
   if (v.phase === 'draw') return 'Sizin sıranız: yığından çəkin və ya soldan daşı götürün';
   if (v.pinned != null) return 'Soldan götürdüyünüz daşı yerə qoyun (və ya geri qaytarın)';
-  if (!me.opened) return `Qrupları düzüb açın (≥ ${v.threshold} xal və ya ${v.cfg.pairsMin} cüt), sonra daş atın`;
+  if (!me.opened) return `Qrupları ıstakada yan-yana düzün (aralarında boşluq) və "Aç" basın (≥ ${v.threshold} xal və ya ${v.cfg.pairsMin} cüt), sonra daş atın`;
   return 'Daş işlədin və ya qrup qoyun, sonra bir daş atın (daşı sağ küncdəki yerə sürüşdürə bilərsiniz)';
 }
 
@@ -602,7 +602,7 @@ function renderHud() {
   $('takeBtn').disabled = !(mt && v.phase === 'draw' && left);
   $('returnBtn').classList.toggle('hidden', !(mt && v.pinned != null && !v.laid));
   $('groupBtn').disabled = S.sel.size < 2;
-  $('layBtn').disabled = !(mt && v.phase === 'play' && S.staged.length);
+  $('layBtn').disabled = !(mt && v.phase === 'play');
   $('layBtn').textContent = me.opened ? 'Yerə qoy' : 'Aç';
   $('discardBtn').disabled = !(mt && v.phase === 'play' && S.sel.size === 1);
   renderOverlay();
@@ -690,17 +690,36 @@ function rackGroups() {
       if (id != null) cur.push(id); else { if (cur.length) groups.push(cur); cur = []; }
     }
   }
-  return groups.concat(S.staged);
+  return groups;
+}
+// Yan-yana duran daşları ən çox xal verən keçərli qruplara böl (məs. 5·10·10·10 → 10-10-10, 5 tək qalır)
+function bestSplit(ids) {
+  const v = S.view, h = handMap(), n = ids.length;
+  const best = new Array(n + 1).fill(null); best[0] = { val: 0, groups: [] };
+  for (let i = 1; i <= n; i++) {
+    let b = { val: best[i - 1].val, groups: best[i - 1].groups }; // i-1-ci daş tək qalır
+    for (let j = Math.max(0, i - 13); j <= i - 3; j++) {
+      const seg = ids.slice(j, i), r = R.classify(seg.map(id => h[id]), v.okey);
+      if (r && best[j].val + r.value > b.val) b = { val: best[j].val + r.value, groups: [...best[j].groups, seg] };
+    }
+    best[i] = b;
+  }
+  return best[n];
+}
+// Istakadakı (və hazırlanan) keçərli qruplar və cütlər
+function rackMelds() {
+  const v = S.view, h = handMap();
+  const melds = [], pairs = [];
+  let sum = 0;
+  for (const g of rackGroups().concat(S.staged)) {
+    if (g.length === 2) { if (R.checkPair(g.map(id => h[id]), v.okey)) pairs.push(g); continue; }
+    const b = bestSplit(g); sum += b.val; melds.push(...b.groups);
+  }
+  return { melds, pairs, sum };
 }
 function rackPoints() {
-  const v = S.view, h = handMap();
-  let sum = 0, groups = 0, pairs = 0;
-  for (const g of rackGroups()) {
-    const ts = g.map(id => h[id]).filter(Boolean);
-    if (ts.length >= 3) { const r = R.classify(ts, v.okey); if (r) { sum += r.value; groups++; } }
-    else if (ts.length === 2 && R.checkPair(ts, v.okey)) pairs++;
-  }
-  return { sum, groups, pairs };
+  const { melds, pairs, sum } = rackMelds();
+  return { sum, groups: melds.length, pairs: pairs.length };
 }
 function renderRackPoints() {
   const v = S.view, box = $('rackPts'); if (!v || v.status !== 'playing') { box.classList.add('hidden'); return; }
@@ -733,9 +752,19 @@ $('groupBtn').onclick = () => {
   layout(); renderHud();
 };
 $('layBtn').onclick = () => {
-  const pairs = S.staged.every(g => g.length === 2);
-  if (!pairs && S.staged.some(g => g.length === 2)) return toast('Cütləri və seriyaları birlikdə qoymaq olmaz', true);
-  act({ type: 'lay', melds: S.staged, pairs });
+  const v = S.view, me = v.players[S.you];
+  if (S.staged.length) { // əl ilə hazırlanmış qruplar
+    const pairs = S.staged.every(g => g.length === 2);
+    if (!pairs && S.staged.some(g => g.length === 2)) return toast('Cütləri və seriyaları birlikdə qoymaq olmaz', true);
+    return act({ type: 'lay', melds: S.staged, pairs });
+  }
+  // Istakada yan-yana düzülmüş qrupları birbaşa aç / yerə qoy
+  const { melds, pairs, sum } = rackMelds();
+  const pairMode = me.opened ? me.openType === 'pairs' : (sum < v.threshold && pairs.length >= v.cfg.pairsMin);
+  if (pairMode) { if (!pairs.length) return toast('Istakada cüt yoxdur', true); return act({ type: 'lay', melds: pairs, pairs: true }); }
+  if (!melds.length) return toast('Istakada keçərli qrup yoxdur — daşları yan-yana düzün (qruplar arasında boşluq)', true);
+  if (!me.opened && sum < v.threshold) return toast(`Açmaq üçün ${v.threshold} xal lazımdır, ıstakada ${sum} var`, true);
+  act({ type: 'lay', melds, pairs: false });
 };
 $('discardBtn').onclick = () => { const [id] = [...S.sel]; act({ type: 'discard', tile: id }); };
 // Okeyi arxası üstə çevir (ağ görünür) — yalnız öz ekranında, oyun qaydasına təsir etmir
