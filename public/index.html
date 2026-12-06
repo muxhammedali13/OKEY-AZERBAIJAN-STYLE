@@ -16,6 +16,18 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></symbol>
+<symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+<symbol id="i-focus" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+<symbol id="i-flip" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></symbol>
+</defs></svg>
 
 <!-- Yüklənmə -->
 <div id="loading" class="loading">
@@ -78,8 +90,8 @@
     <div id="seats" class="seats"></div>
     <p class="hint" id="lobbyHint"></p>
     <div class="row">
-      <button id="leaveLobby" title="Otaqdan çıx, menyuya qayıt">⬅ Çıx</button>
-      <button id="pttLobby" class="ptt-inline">🎙 Basıb saxla — danış</button>
+      <button id="leaveLobby" title="Otaqdan çıx, menyuya qayıt"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Çıx</button>
+      <button id="pttLobby" class="ptt-inline"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg>Basıb saxla — danış</button>
       <button id="startBtn" class="primary">Oyunu başlat</button>
     </div>
   </div>
@@ -94,11 +106,11 @@
     <div class="tb-left"><b>Otaq <span id="gCode"></span></b> <span id="gHand" class="dim"></span></div>
     <div id="scores" class="scores"></div>
     <div class="tb-right">
-      <button id="viewBtn" title="Görünüşü sıfırla">🎥</button>
-      <button id="voicePanelBtn" title="Səs">🔊</button>
-      <button id="chatToggle" title="Söhbət">💬</button>
-      <button id="settingsBtn" title="Parametrlər">⚙️</button>
-      <button id="leaveGame" title="Oyundan çıx (menyuya qayıt)">🚪</button>
+      <button id="viewBtn" class="icon-btn" title="Görünüşü sıfırla" aria-label="Görünüşü sıfırla"><svg class="i" aria-hidden="true"><use href="#i-focus"/></svg></button>
+      <button id="voicePanelBtn" class="icon-btn" title="Səsli danışıq" aria-label="Səsli danışıq"><svg class="i" aria-hidden="true"><use href="#i-volume"/></svg></button>
+      <button id="chatToggle" class="icon-btn" title="Söhbət" aria-label="Söhbət"><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></button>
+      <button id="settingsBtn" class="icon-btn" title="Parametrlər" aria-label="Parametrlər"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+      <button id="leaveGame" class="icon-btn" title="Oyundan çıx" aria-label="Oyundan çıx"><svg class="i" aria-hidden="true"><use href="#i-exit"/></svg></button>
     </div>
   </header>
 
@@ -106,7 +118,7 @@
   <div class="rack-pts hidden" id="rackPts"></div>
 
   <aside id="board" class="board">
-    <div class="board-head"><button id="boardToggle" title="Səs düymələri">🔊 Səslər</button><button id="boardStop" title="Səsləri dayandır (yalnız sizdə)">⏹</button></div>
+    <div class="board-head"><button id="boardToggle" title="Səs düymələri"><svg class="i" aria-hidden="true"><use href="#i-volume"/></svg>Səslər</button><button id="boardStop" class="icon-btn" title="Səsləri dayandır (yalnız sizdə)" aria-label="Səsləri dayandır"><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg></button></div>
     <div id="boardList" class="board-list"></div>
     <div id="boardInfo" class="board-info hidden"></div>
     <div class="board-cd"></div>
@@ -121,7 +133,7 @@
       <button id="groupBtn">Qrup düz</button>
       <button id="layBtn" class="primary">Aç</button>
       <button id="discardBtn" class="danger">At</button>
-      <button id="flipBtn" class="hidden" title="Okeyi arxası üstə çevir (yalnız sizdə ağ görünür)">🔄 Okeyi çevir</button>
+      <button id="flipBtn" class="hidden" title="Okeyi arxası üstə çevir (yalnız sizdə ağ görünür)"><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg><span>Okeyi çevir</span></button>
       <span class="sep"></span>
       <button id="sortRun" title="Rəngə və ardıcıllığa görə">Seriya</button>
       <button id="sortSet" title="Rəqəmə görə">Per</button>
@@ -130,7 +142,7 @@
   </footer>
 
   <button id="ptt" class="ptt" title="Basıb saxla və danış (V / Boşluq)">
-    <span class="ptt-icon">🎙</span><span class="ptt-wave"></span><span class="ptt-label">Bas-danış</span>
+    <span class="ptt-icon"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="ptt-wave"></span><span class="ptt-label">Bas-danış</span>
   </button>
 
   <div id="settings" class="panel hidden">
@@ -154,7 +166,7 @@
 
   <div id="voicePanel" class="panel hidden">
     <h3>Səsli danışıq</h3>
-    <div class="dim small">Danışmaq üçün 🎙 düyməsini basıb saxlayın (kompüterdə <b>V</b> və ya <b>Boşluq</b>).</div>
+    <div class="dim small">Danışmaq üçün mikrofon düyməsini basıb saxlayın (kompüterdə <b>V</b> və ya <b>Boşluq</b>).</div>
     <label>Ümumi səs <input type="range" id="volRange" min="0" max="1" step="0.05"></label>
     <div id="voiceList"></div>
     <button id="closeVoice">Bağla</button>
@@ -165,7 +177,7 @@
     <form id="chatForm"><input id="chatIn" placeholder="Mesaj..." maxlength="200" autocomplete="off"><button>Göndər</button></form>
   </aside>
 
-  <div id="rotateHint" class="rotate-hint hidden">📱↻ Daha rahat oynamaq üçün telefonu üfüqi çevirin</div>
+  <div id="rotateHint" class="rotate-hint hidden">Daha rahat oynamaq üçün telefonu üfüqi çevirin</div>
 
   <div id="overlay" class="overlay hidden"><div class="card" id="overlayCard"></div></div>
 </section>
@@ -173,10 +185,10 @@
 <!-- Mikrofon icazəsi (sayta girəndə) -->
 <div id="micAsk" class="mic-ask hidden">
   <div class="card mic-card">
-    <div class="mic-ic">🎙</div>
+    <div class="mic-ic"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></div>
     <h2>Mikrofon və səs icazəsi</h2>
     <p>Oyunda dostlarınla <b>bas-danış</b> ilə danışmaq üçün mikrofona icazə lazımdır. <b>İcazə ver</b>ə toxunanda dostlarının səsi və səs düymələri telefonun / kompüterin <b>dinamikindən</b> eşidilir.</p>
-    <p class="mic-note">Səsin <b>yalnız 🎙 düyməsini basıb saxlayanda</b> gedir (kompüterdə <b>V</b> və ya <b>Boşluq</b>). Buraxan kimi mikrofon tam susur — heç kim səni eşitmir.</p>
+    <p class="mic-note">Səsin <b>yalnız mikrofon düyməsini basıb saxlayanda</b> gedir (kompüterdə <b>V</b> və ya <b>Boşluq</b>). Buraxan kimi mikrofon tam susur — heç kim səni eşitmir.</p>
     <p id="micState" class="mic-state"></p>
     <div class="row">
       <button id="micAllow" class="primary">İcazə ver</button>

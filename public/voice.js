@@ -25,7 +25,7 @@ const Voice = {
       this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     } catch (e) {
       this.denied = true;
-      throw new Error(e && e.name === 'NotAllowedError' ? 'Mikrofon icazəsi verilmədi. Brauzerin ünvan sətrindəki 🔒 işarəsindən icazə verin.' : 'Mikrofon açılmadı: ' + (e.message || e));
+      throw new Error(e && e.name === 'NotAllowedError' ? 'Mikrofon icazəsi verilmədi. Brauzerin ünvan sətrindəki kilid işarəsindən icazə verin.' : 'Mikrofon açılmadı: ' + (e.message || e));
     }
     this.denied = false;
     this.track = this.mic.getAudioTracks()[0];

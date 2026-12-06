@@ -8,6 +8,7 @@ import { Sfx } from './3d/sfx.js';
 const R = window.OkeyRules;
 const Voice = window.Voice;
 const $ = id => document.getElementById(id);
+const ICO = n => `<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -72,7 +73,7 @@ function onMsg(m) {
     case 'rtc': Voice.onSignal(m.from, m.data); break;
     case 'chat':
       addChat(`<b>${esc(m.from)}:</b> ${esc(m.text)}`);
-      if ($('chat').classList.contains('hidden')) $('chatToggle').textContent = '💬•';
+      if ($('chat').classList.contains('hidden')) $('chatToggle').classList.add('unread');
       break;
   }
 }
@@ -128,7 +129,7 @@ function renderLobby() {
   r.seats.forEach((s, i) => {
     const d = el('div', 'seat' + (s ? ' filled' : ''));
     d.appendChild(el('div', 'team', teamOf(i)));
-    d.appendChild(el('div', 'nm', s ? esc(s.name) + (i === S.you ? ' (siz)' : '') + (S.talk[i] ? ' 🎙' : '') + (!s.online ? ' · offline' : '') : 'Boş'));
+    d.appendChild(el('div', 'nm', s ? esc(s.name) + (i === S.you ? ' (siz)' : '') + (S.talk[i] ? ' · danışır' : '') + (!s.online ? ' · offline' : '') : 'Boş'));
     const b = el('div', 'btns');
     if (!s) { const mv = el('button', null, 'Bura keç'); mv.onclick = () => send({ t: 'seat', seat: i }); b.appendChild(mv); }
     if (S.you === r.host && (!s || s.bot)) { const bt = el('button', null, s ? 'Botu çıxar' : 'Bot qoy'); bt.onclick = () => send({ t: 'bot', seat: i }); b.appendChild(bt); }
@@ -186,7 +187,7 @@ function renderVoicePanel() {
     if (!s || s.bot || i === S.you) return;
     const pc = Voice.pcs[i], ok = pc && pc.connectionState === 'connected';
     const row = el('div', 'vrow', `<span><span class="vdot ${ok ? 'ok' : ''}"></span>${esc(s.name)}</span>`);
-    const b = el('button', null, Voice.muted[i] ? '🔇 Səssizdə' : '🔊 Eşidilir');
+    const b = el('button', 'sm', Voice.muted[i] ? ICO('mute') + 'Səssizdə' : ICO('volume') + 'Eşidilir');
     b.onclick = () => { Voice.toggleMute(i); renderVoicePanel(); };
     row.appendChild(b); box.appendChild(row);
   });
@@ -216,12 +217,12 @@ function renderSettings() { if (W) $('qualityNow').textContent = 'Hazırda: ' + 
 
 // ---------- Söhbət ----------
 function addChat(html) { const d = el('div', null, html); $('chatLog').appendChild(d); $('chatLog').scrollTop = 1e9; }
-$('chatToggle').onclick = () => { $('chat').classList.toggle('hidden'); $('chatToggle').textContent = '💬'; };
+$('chatToggle').onclick = () => { $('chat').classList.toggle('hidden'); $('chatToggle').classList.remove('unread'); };
 $('chatForm').onsubmit = e => { e.preventDefault(); const v = $('chatIn').value.trim(); if (v) send({ t: 'chat', text: v }); $('chatIn').value = ''; $('chatIn').blur(); };
 $('viewBtn').onclick = () => W && W.fitCamera(true);
 
 // ---------- Mikrofon icazəsi: sayta girəndə avtomatik soruşulur ----------
-// Mikrofon açılır, amma track söndürülmüş qalır — səs yalnız 🎙 basılanda gedir.
+// Mikrofon açılır, amma track söndürülmüş qalır — səs yalnız mikrofon düyməsi basılanda gedir.
 async function micState() {
   try { return (await navigator.permissions.query({ name: 'microphone' })).state; } catch { return 'prompt'; }
 }
@@ -235,14 +236,14 @@ async function askMic(auto) {
   st.className = 'mic-state'; st.textContent = 'Brauzer icazə soruşur…';
   try {
     await Voice.ensureMic();
-    st.className = 'mic-state ok'; st.textContent = '✓ Hazırdır! 🎙 düyməsini basıb saxla və danış.';
+    st.className = 'mic-state ok'; st.textContent = 'Hazırdır. Mikrofon düyməsini basıb saxla və danış.';
     renderPtt();
     if (MOBILE) Voice.releaseMic(); // icazə yadda qalır; mikrofon yalnız danışanda açılır
     setTimeout(() => $('micAsk').classList.add('hidden'), auto ? 1400 : 900);
   } catch (e) {
     st.className = 'mic-state bad';
     st.textContent = (await micState()) === 'denied'
-      ? 'İcazə bağlıdır. Ünvan sətrindəki 🔒 işarəsinə toxunub "Mikrofon → İcazə ver" seçin, sonra səhifəni yeniləyin.'
+      ? 'İcazə bağlıdır. Ünvan sətrindəki kilid işarəsinə toxunub Mikrofon bölməsində "İcazə ver" seçin, sonra səhifəni yeniləyin.'
       : (e.message || 'Mikrofon açılmadı');
   }
 }
@@ -253,7 +254,7 @@ async function micOnEntry() {
   if (s === 'granted') { // mikrofon icazəsi var — yalnız səs (dinamik) üçün bir toxunuş istə
     if (!MOBILE) Voice.ensureMic().then(renderPtt).catch(() => {});
     $('micAsk').classList.remove('hidden');
-    $('micState').className = 'mic-state ok'; $('micState').textContent = '✓ Mikrofon hazırdır. Səsi açmaq üçün "İcazə ver"ə toxun.';
+    $('micState').className = 'mic-state ok'; $('micState').textContent = 'Mikrofon hazırdır. Səsi açmaq üçün "İcazə ver"ə toxun.';
     return;
   }
   $('micAsk').classList.remove('hidden');
@@ -337,8 +338,8 @@ function renderBoardState() {
   const now = performance.now(), b = $('board'), busy = now < Board.busyUntil, cd = now < Board.cdUntil;
   b.classList.toggle('cool', busy || cd);
   const lab = $('boardInfo');
-  lab.textContent = busy ? `🔊 ${Board.busyName || 'səs'} · ${Math.ceil((Board.busyUntil - now) / 1000)} s`
-    : cd ? `⏳ növbəti səs: ${Math.ceil((Board.cdUntil - now) / 1000)} s` : '';
+  lab.textContent = busy ? `${Board.busyName || 'Səs'} · ${Math.ceil((Board.busyUntil - now) / 1000)} s`
+    : cd ? `Növbəti səs: ${Math.ceil((Board.cdUntil - now) / 1000)} s` : '';
   lab.classList.toggle('hidden', !busy && !cd);
   const bar = b.querySelector('.board-cd');
   bar.style.transform = `scaleX(${cd ? (Board.cdUntil - now) / SB_COOLDOWN : 0})`;
@@ -649,7 +650,7 @@ function renderHud() {
   $('takeBtn').textContent = NP() === 2 ? 'Rəqibdən götür' : 'Soldan götür';
   const h = handMap(), selJ = [...S.sel].filter(id => h[id] && isJoker(h[id]));
   $('flipBtn').classList.toggle('hidden', !selJ.length && !S.flip.size);
-  $('flipBtn').textContent = selJ.length && selJ.every(id => S.flip.has(id)) ? '🔄 Okeyi aç' : selJ.length ? '🔄 Okeyi çevir' : '🔄 Okeyləri aç';
+  $('flipBtn').querySelector('span').textContent = selJ.length && selJ.every(id => S.flip.has(id)) ? 'Okeyi aç' : selJ.length ? 'Okeyi çevir' : 'Okeyləri aç';
   renderRackPoints();
   $('drawBtn').disabled = !(mt && v.phase === 'draw');
   $('takeBtn').disabled = !(mt && v.phase === 'draw' && left);
@@ -683,7 +684,7 @@ let lastTick = null;
 function updateClock() {
   const v = S.view, s = secsLeft(), mine = myTurn();
   const st = $('status'), txt = statusText();
-  const show = mine && s != null ? `⏱ ${s} san · ${txt}` : txt;
+  const show = mine && s != null ? `${s} san · ${txt}` : txt;
   if (st.textContent !== show) st.textContent = show;
   st.classList.toggle('low', mine && s != null && s <= 10);
   if (mine && s != null && s <= 5 && s > 0 && s !== lastTick) { lastTick = s; Sfx.clack(); }
@@ -705,14 +706,14 @@ function updateLabels(t) {
     tag.classList.toggle('turn', v.status === 'playing' && v.turn === seat);
     const talking = rel === 0 ? Voice.talking : !!S.talk[seat];
     tag.classList.toggle('talking', talking);
-    tag.querySelector('.nm').textContent = nameOf(seat) + (info && info.bot ? ' 🤖' : '');
+    tag.querySelector('.nm').textContent = nameOf(seat);
     const secs = secsLeft();
-    const bds = (v.status === 'playing' && v.turn === seat && secs != null ? `<span class="bd clock${secs <= 10 ? ' low' : ''}">⏱ ${secs}</span>` : '') +
+    const bds = (v.status === 'playing' && v.turn === seat && secs != null ? `<span class="bd clock${secs <= 10 ? ' low' : ''}">${secs}s</span>` : '') +
       (rel ? `<span class="bd">${p.count}</span>` : '') +
       (p.opened ? `<span class="bd open">${p.openType === 'pairs' ? p.openValue + ' cüt' : p.openValue}</span>` : '') +
       (rel && v.mode === 'team' && seat % 2 === S.you % 2 ? '<span class="bd mate">yoldaş</span>' : '') +
       (info && !info.bot && !info.online ? '<span class="bd off">offline</span>' : '') +
-      (S.sbShow[seat] && S.sbShow[seat].until > performance.now() ? `<span class="bd sb">🔊 ${esc(S.sbShow[seat].name)}</span>` : '');
+      (S.sbShow[seat] && S.sbShow[seat].until > performance.now() ? `<span class="bd sb">${esc(S.sbShow[seat].name)}</span>` : '');
     const box = tag.querySelector('.bds'); if (box.innerHTML !== bds) box.innerHTML = bds;
     if (talking) {
       const lv = Voice.level(rel === 0 ? 'me' : seat);
@@ -786,7 +787,7 @@ function renderRackPoints() {
 function stagedInfo(g) {
   const v = S.view, h = handMap();
   const ts = g.map(id => h[id]).filter(Boolean);
-  if (ts.length === 2) return R.checkPair(ts, v.okey) ? { ok: true, label: 'cüt ✓' } : { ok: false, label: 'cüt deyil' };
+  if (ts.length === 2) return R.checkPair(ts, v.okey) ? { ok: true, label: 'cüt' } : { ok: false, label: 'cüt deyil' };
   const r = R.classify(ts, v.okey);
   return r ? { ok: true, label: `${r.kind === 'run' ? 'seriya' : 'per'} · ${r.value}` } : { ok: false, label: 'keçərsiz' };
 }
@@ -963,7 +964,7 @@ function renderOverlay() {
   setTimeout(() => ov.classList.remove('hidden'), 900); // daşlar otursun
   const r = v.result;
   const type = { normal: 'adi bitirdi', okey: 'okeylə bitirdi (×4)', pairs: 'cütlə bitirdi (×4)', draw: 'yığın bitdi — heç-heçə' }[r.type];
-  let html = `<h2>${v.status === 'gameOver' ? '🏆 Oyun bitdi!' : v.handNo + '-ci əl bitdi'}</h2>`;
+  let html = `<h2>${v.status === 'gameOver' ? 'Oyun bitdi' : v.handNo + '-ci əl bitdi'}</h2>`;
   html += `<p>${r.winner != null ? '<b>' + esc(nameOf(r.winner)) + '</b> ' : ''}${type}</p>`;
   if (r.gameWinner) html += `<p style="font-size:20px">Qalib: <b>${r.gameWinner.map(s => esc(nameOf(s))).join(' və ')}</b></p>`;
   html += '<table class="res-table"><tr><th>Oyunçu</th><th>Əldə qalan</th><th>Hesab</th><th>Xal</th><th>Cəmi</th></tr>';
