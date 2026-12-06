@@ -66,6 +66,7 @@ function onMsg(m) {
       if (m.msg === 'Otaq tapılmadı') { sessionStorage.removeItem('okey'); S.saved = null; show('home'); }
       break;
     case 'toast': toast(m.msg); Sfx.error(); break;
+    case 'left': goHome(); break;
     case 'talk': S.talk[m.seat] = m.on; break;
     case 'sb': Board.onSb(m); break;
     case 'rtc': Voice.onSignal(m.from, m.data); break;
@@ -75,6 +76,21 @@ function onMsg(m) {
       break;
   }
 }
+
+// ---------- Çıxış: otaqdan / oyundan menyuya ----------
+function goHome() {
+  sessionStorage.removeItem('okey'); S.saved = null;
+  location.href = location.pathname; // səhifə təmiz açılır (3D, mikrofon, bağlantılar bağlanır)
+}
+function leaveRoom() {
+  const inGame = S.view && S.view.status !== 'gameOver' && !$('game').classList.contains('hidden');
+  const others = S.room && S.room.seats.some((s, i) => s && !s.bot && i !== S.you);
+  if (inGame && !confirm(others ? 'Oyundan çıxırsınız? Yerinizə bot oynayacaq.' : 'Oyundan çıxırsınız? Oyun bitəcək.')) return;
+  if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify({ t: 'leave' })); setTimeout(goHome, 1200); } // cavab gəlməsə də çıx
+  else goHome();
+}
+$('leaveLobby').onclick = leaveRoom;
+$('leaveGame').onclick = leaveRoom;
 
 function show(id) { for (const s of ['home', 'lobby', 'game']) $(s).classList.toggle('hidden', s !== id); }
 let toastT;

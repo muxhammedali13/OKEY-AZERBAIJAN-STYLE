@@ -193,6 +193,26 @@ wss.on('connection', ws => {
         scheduleBots(room);
         break;
       }
+      case 'leave': { // otaqdan / oyundan çıx və menyuya qayıt
+        const r = room, s = r && seat >= 0 ? r.seats[seat] : null;
+        room = null;
+        if (s && s.ws === ws) {
+          if (!r.game) r.seats[seat] = null; // lobbi: yer boşalır
+          else { // oyun: yerinə bot oynayır, digərləri davam edir
+            r.seats[seat] = { name: `${s.name} (bot)`, bot: true };
+            if (r.game.names) r.game.names[seat] = r.seats[seat].name;
+            const g = r.game;
+            if (g.status === 'playing' && g.turn === seat) { try { g.autoPlay(seat); } catch (e) { console.error(e); } }
+            toastAll(r, `${s.name} oyundan çıxdı — yerinə bot oynayır`);
+          }
+          if (r.host === seat) { const h = r.seats.findIndex(x => x && !x.bot); r.host = h >= 0 ? h : 0; }
+          if (r.seats.some(x => x && !x.bot)) { broadcast(r); scheduleBots(r); }
+          else { clearTimeout(r.botTimer); clearTimeout(r.clockTimer); clearTimeout(r.gc); rooms.delete(r.code); }
+        }
+        seat = -1;
+        send(ws, { t: 'left' });
+        break;
+      }
       case 'voice': { // səs vəziyyəti (qoşuldu / çıxdı)
         if (!room || seat < 0) return;
         room.seats[seat].voice = !!m.on;
