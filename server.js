@@ -109,7 +109,16 @@ function startHand(room) {
 wss.on('connection', ws => {
   let room = null, seat = -1;
 
-  ws.on('message', raw => {
+  let vTok = 50, vAt = Date.now(); // səs paketləri üçün sürət həddi
+  ws.on('message', (raw, isBinary) => {
+    if (isBinary) { // bas-danış səsi: göndərəndən başqa otaqdakı hamıya ötür
+      if (!room || seat < 0 || raw.length > 2048 || raw[0] !== 1) return;
+      const now = Date.now(); vTok = Math.min(50, vTok + (now - vAt) * 0.04); vAt = now;
+      if (vTok < 1) return; vTok--;
+      const pkt = Buffer.concat([Buffer.from([seat]), raw]);
+      for (const o of room.seats) if (o && !o.bot && o.ws !== ws && o.ws && o.ws.readyState === 1 && o.ws.bufferedAmount < 256000) o.ws.send(pkt, { binary: true });
+      return;
+    }
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     const err = msg => send(ws, { t: 'err', msg });

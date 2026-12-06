@@ -91,6 +91,19 @@ function find(g, c, n, skip = []) { return g.T.find(t => !t.fake && t.c === c &&
   assert.strictEqual(g.leftOf(0), 1); assert.strictEqual(g.leftOf(1), 0);
   assert.strictEqual(g.view(0).players.length, 2);
 }
+// Bitirmək: sonuncu daş göstəricinin üstünə
+{
+  const g = rig(new Game('solo'));
+  const s = g.turn, p = g.players[s];
+  assert(g.act(s, { type: 'finish', tile: p.hand[0] }).err, 'çox daş varkən bitirmək olmaz');
+  const keep = p.hand.find(id => !g.isJoker(id));
+  p.hand = [keep];
+  const r = g.act(s, { type: 'finish', tile: keep });
+  assert(!r.err, 'bir daş qalanda bitirmək olur: ' + r.err);
+  assert.strictEqual(g.status === 'handEnd' || g.status === 'gameOver', true);
+  assert.strictEqual(g.result.winner, s);
+  assert.strictEqual(g.view(s).finishTile.id, keep);
+}
 // Səhvən atılan okey: atandan başqa hamı 10 saniyə götürə bilər
 {
   const g = rig(new Game('solo'));
@@ -100,16 +113,20 @@ function find(g, c, n, skip = []) { return g.T.find(t => !t.fake && t.c === c &&
   g.act(s, { type: 'discard', tile: jk });
   assert(g.act(s, { type: 'grab' }).err, 'atan götürə bilməz');
   const o = (s + 2) % 4, before = g.players[o].hand.length;
-  assert(!g.act(o, { type: 'grab' }).err, 'başqası götürə bilər');
-  assert.strictEqual(g.players[o].hand.length, before + 1);
-  assert(g.act((s + 3) % 4, { type: 'grab' }).err, 'ikinci dəfə olmaz');
+  assert(g.act(o, { type: 'grab' }).err, 'daş seçmədən olmaz');
+  const put = g.players[o].hand.find(id => !g.isJoker(id));
+  assert(!g.act(o, { type: 'grab', tile: put }).err, 'başqası götürə bilər');
+  assert.strictEqual(g.players[o].hand.length, before, 'daş sayı dəyişmir');
+  assert(g.players[o].hand.includes(jk) && !g.players[o].hand.includes(put), 'okey əldə, verilən daş əldə deyil');
+  const dd = g.discards[s]; assert.strictEqual(dd[dd.length - 1], put, 'verilən daş okeyin yerində');
+  assert(g.act((s + 3) % 4, { type: 'grab', tile: g.players[(s + 3) % 4].hand[0] }).err, 'ikinci dəfə olmaz');
   // vaxt keçəndə: heç kim, soldan götürən də
   const g2 = rig(new Game('solo')); const s2 = g2.turn, j2 = find(g2, 3, 7);
   for (const p of g2.players) { const i = p.hand.indexOf(j2); if (i >= 0) p.hand.splice(i, 1); }
   g2.players[s2].hand.push(j2);
   g2.act(s2, { type: 'discard', tile: j2 });
   g2.okeyGrab.until = Date.now() - 1;
-  assert(g2.act((s2 + 2) % 4, { type: 'grab' }).err, 'vaxt keçib');
+  assert(g2.act((s2 + 2) % 4, { type: 'grab', tile: g2.players[(s2 + 2) % 4].hand[0] }).err, 'vaxt keçib');
   assert(g2.act(g2.turn, { type: 'take' }).err, 'soldan da götürmək olmaz');
 }
 // Növbə vaxtı: 35 s, açanda +15 s; vaxt bitəndə avtomatik oyun əli düzgün davam etdirir

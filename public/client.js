@@ -27,19 +27,22 @@ function connect() {
   // Oyun serveri: config.js-də OKEY_SERVER yazılıbsa ora (məs. Netlify səhifəsi + Render serveri), yoxsa elə bu sayt
   const base = (window.OKEY_SERVER || location.origin).replace(/\/+$/, '');
   const ws = new WebSocket(base.replace(/^http/, 'ws'));
-  S.ws = ws;
+  S.ws = ws; ws.binaryType = 'arraybuffer';
   ws.onopen = () => {
     if (S.pending) { ws.send(JSON.stringify(S.pending)); S.pending = null; }
     else if (S.saved && S.room) ws.send(JSON.stringify({ t: 'join', code: S.saved.code, token: S.saved.token, name: S.saved.name }));
   };
-  ws.onmessage = e => onMsg(JSON.parse(e.data));
+  ws.onmessage = e => {
+    if (typeof e.data !== 'string') { const u = new Uint8Array(e.data); if (u[1] === 1) Voice.onAudio(u[0], u.subarray(3)); return; } // [yer][növ][sıra][səs]
+    onMsg(JSON.parse(e.data));
+  };
   ws.onclose = () => { for (const k in Voice.pcs) Voice.close(+k); Voice.started = false; setTimeout(connect, 1500); };
 }
 function send(m) {
   if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(m));
   else S.pending = m;
 }
-Voice.send = send;
+Voice.send = send; Voice.ws = () => S.ws;
 
 function onMsg(m) {
   switch (m.t) {
@@ -146,29 +149,39 @@ $('copyBtn').onclick = () => navigator.clipboard.writeText($('inviteLink').value
 $('startBtn').onclick = () => send({ t: 'start' });
 
 // ---------- Bas-danış ----------
-async function pttDown() {
+let pressT = 0, wasLocked = false;
+async function pttDown(fromBtn) {
   clearTimeout(relT);
+  if (fromBtn) { pressT = performance.now(); wasLocked = Voice.locked; }
   try { Sfx.init(); await Voice.pttDown(); Sfx.talkOn(); }
   catch (e) { toast(e.message || String(e), true); $('ptt').classList.add('denied'); }
   renderPtt();
 }
 const MOBILE = matchMedia('(pointer: coarse)').matches;
 let relT;
-function pttUp() {
+function pttUp(fromBtn) {
+  // Düyməyə qısa toxunuş: mikrofon açıq qalır (əlsiz danışıq); yenə toxunanda bağlanır
+  if (fromBtn === true && Voice.talking && !wasLocked && performance.now() - pressT < 260) {
+    if (!Voice.locked) { Voice.locked = true; renderPtt(); toast('Mikrofon açıq qaldı — bağlamaq üçün yenə toxunun'); }
+    return;
+  }
+  if (Voice.locked && fromBtn !== true) return; // klaviatura/pəncərə hadisələri açıq mikrofonu bağlamasın
   if (Voice.talking) Sfx.talkOff(); Voice.pttUp(); renderPtt();
   // Telefonda mikrofon açıq qalanda səs qulaqlıq dinamikinə keçir — danışmayanda mikrofonu buraxırıq ki, səs ucadan (kalonkadan) gəlsin
   clearTimeout(relT); if (MOBILE) relT = setTimeout(() => { if (!Voice.talking) Voice.releaseMic(); }, 1500);
 }
 function renderPtt() {
   $('ptt').classList.toggle('on', Voice.talking);
+  $('ptt').classList.toggle('locked', Voice.locked);
+  $('ptt').querySelector('.ptt-label').textContent = Voice.locked ? 'Açıq' : 'Bas-danış';
   $('pttLobby').classList.toggle('on', Voice.talking);
   if (!Voice.denied) $('ptt').classList.remove('denied');
 }
 for (const b of [$('ptt'), $('pttLobby')]) {
-  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pttDown(); });
-  b.addEventListener('pointerup', pttUp);
-  b.addEventListener('pointercancel', pttUp);
-  b.addEventListener('lostpointercapture', pttUp);
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); pttDown(true); });
+  b.addEventListener('pointerup', () => pttUp(true));
+  b.addEventListener('pointercancel', () => pttUp(true));
+  b.addEventListener('lostpointercapture', () => pttUp(true));
   b.addEventListener('contextmenu', e => e.preventDefault());
 }
 const typing = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
@@ -185,7 +198,7 @@ function renderVoicePanel() {
   const box = $('voiceList'); box.innerHTML = '';
   S.room.seats.forEach((s, i) => {
     if (!s || s.bot || i === S.you) return;
-    const pc = Voice.pcs[i], ok = pc && pc.connectionState === 'connected';
+    const ok = !!s.online;
     const row = el('div', 'vrow', `<span><span class="vdot ${ok ? 'ok' : ''}"></span>${esc(s.name)}</span>`);
     const b = el('button', 'sm', Voice.muted[i] ? ICO('mute') + 'Səssizdə' : ICO('volume') + 'Eşidilir');
     b.onclick = () => { Voice.toggleMute(i); renderVoicePanel(); };
@@ -484,7 +497,7 @@ function onState() {
 // --- 3D yerləşmə ---
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const PILE_C = V3(-1.6, 0, 0);
-const IND_POS = V3(2.9, TILE.D / 2, 0);
+const IND_POS = V3(2.6, TILE.D / 2, 0);
 function pilePos(k) {
   const stack = Math.floor(k / 4), h = k % 4;
   const c = stack % 4, r = Math.floor(stack / 4);
@@ -506,7 +519,7 @@ function pyramidLayout(melds, duo) {
   for (let si = 0; si < scales.length; si++) {
     const sc = scales[si], k = sc / MELD_S, step = MELD_STEP * k, gap = 0.45 * k, dz = 1.25 * k;
     const rows = [];
-    for (let z = 6.3; z > (duo ? 3.0 : 2.4); z -= dz) rows.push({ z, hw: duo ? 8.2 : z - 0.6, items: [], w: 0 });
+    for (let z = 6.3; z > 3.7; z -= dz) rows.push({ z, hw: duo ? 8.2 : z - 0.6, items: [], w: 0 });
     const last = si === scales.length - 1;
     let ok = true;
     for (const m of sorted) {
@@ -550,7 +563,10 @@ function layout() {
     T.set('p' + k, { ...flatDown(p), cell: CELL_BLANK, tint: myTurn() && v.phase === 'draw' && k === v.pileCount - 1 ? TINT.can : null });
   }
   // Göstərici
-  T.set('t' + v.indicator.id, { ...flat(IND_POS.clone(), 0), cell: cellFor(v.indicator, okey) });
+  const canFinish = myTurn() && v.phase === 'play' && v.hand.length === 1;
+  T.set('t' + v.indicator.id, { ...flat(IND_POS.clone(), 0), cell: cellFor(v.indicator, okey), tint: canFinish ? TINT.can : null });
+  // Bitirən daş göstəricinin üstündə (üzü aşağı)
+  if (v.finishTile) { const fp = IND_POS.clone().setY(TILE.D * 1.5); T.set('t' + v.finishTile.id, { ...flatDown(fp), cell: CELL_BLANK }); }
 
   // Atılan daşlar
   for (let seat = 0; seat < v.discards.length; seat++) {
@@ -586,16 +602,16 @@ function layout() {
 
   // Yerdəki qruplar
   meldBoxes = [];
-  const canAddAny = myTurn() && v.phase === 'play' && v.players[S.you].opened && S.sel.size > 0;
+  const fits = fitMelds();
   for (let owner = 0; owner < v.players.length; owner++) {
     const mine = v.table.filter(m => m.owner === owner); if (!mine.length) continue;
     const rel = relOf(owner), ownerRack = rackSlot(rel, 24);
     // Daşlar mənə oxunaqlı görünsün: qarşıdakının daşları düz, yandakılarınkı yuxarıdan aşağı oxunur
     const yaw = rel === 2 ? 0 : rel === 1 ? 3 : rel, mirror = rel === 1 || rel === 2 ? -1 : 1;
     const { sc, out } = pyramidLayout(mine, NP() === 2);
-    const half = 0.62 * sc / MELD_S;
+    const half = 0.62 * sc / MELD_S + 0.3;
     for (const { m, tiles } of out) {
-      const canAdd = canAddAny && m.kind !== 'pair';
+      const canAdd = fits.includes(m);
       let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (const { t, x, z } of tiles) {
         const pos = toWorld(rel, mirror * x, TILE.D / 2 * sc, z);
@@ -658,7 +674,8 @@ function statusText() {
   if (v.phase === 'draw') return 'Sizin sıranız: yığından çəkin və ya soldan daşı götürün';
   if (v.pinned != null) return 'Soldan götürdüyünüz daşı yerə qoyun (və ya geri qaytarın)';
   if (!me.opened) return `Qrupları ıstakada yan-yana düzün (aralarında boşluq) və "Aç" basın (≥ ${v.threshold} xal və ya ${v.cfg.pairsMin} cüt), sonra daş atın`;
-  return 'Daş işlədin və ya qrup qoyun, sonra bir daş atın (daşı sağ küncdəki yerə sürüşdürə bilərsiniz)';
+  if (v.hand.length === 1) return 'Sonuncu daşı göstəricinin üstünə aparın — əli bitirin';
+  return 'Daş işlədin (daşı seçin, "İşlə" və ya iki dəfə toxunun) və ya qrup qoyun, sonra bir daş atın';
 }
 
 function renderHud() {
@@ -674,6 +691,10 @@ function renderHud() {
   $('takeBtn').textContent = NP() === 2 ? 'Rəqibdən götür' : 'Soldan götür';
   const h = handMap(), selJ = [...S.sel].filter(id => h[id] && isJoker(h[id]));
   $('flipBtn').classList.toggle('hidden', !selJ.length && !S.flip.size);
+  const canWork = mt && v.phase === 'play' && v.players[S.you].opened && v.table.some(m => m.kind !== 'pair');
+  $('addBtn').classList.toggle('hidden', !canWork);
+  $('addBtn').disabled = !fitMelds().length;
+  $('discardBtn').textContent = v.hand.length === 1 && mt && v.phase === 'play' ? 'Bitir' : 'At';
   $('flipBtn').querySelector('span').textContent = selJ.length && selJ.every(id => S.flip.has(id)) ? 'Okeyi aç' : selJ.length ? 'Okeyi çevir' : 'Okeyləri aç';
   renderRackPoints();
   $('drawBtn').disabled = !(mt && v.phase === 'draw');
@@ -816,8 +837,34 @@ function stagedInfo(g) {
   return r ? { ok: true, label: `${r.kind === 'run' ? 'seriya' : 'per'} · ${r.value}` } : { ok: false, label: 'keçərsiz' };
 }
 
+// --- Daş işləmək: seçilmiş daşların uyğun gəldiyi qruplar ---
+function selIds() { return [...S.slots].filter(([id]) => S.sel.has(id)).sort((a, b) => a[1] - b[1]).map(([id]) => id); }
+function fitMelds(ids = selIds()) {
+  const v = S.view; if (!v || !ids.length || !myTurn() || v.phase !== 'play' || !v.players[S.you].opened) return [];
+  const h = handMap(), ts = ids.map(id => h[id]); if (ts.some(t => !t)) return [];
+  return v.table.filter(m => m.kind !== 'pair' && (R.tryExtend(m, m.tiles, ts, v.okey) || (ts.length > 1 && R.tryExtend(m, m.tiles, ts.slice().reverse(), v.okey))));
+}
+function addTo(m, ids) {
+  const h = handMap(), ts = ids.map(id => h[id]);
+  const order = R.tryExtend(m, m.tiles, ts, S.view.okey) ? ids : ids.slice().reverse();
+  act({ type: 'add', meldId: m.id, tiles: order });
+}
+function isle(ids = selIds()) { // ən uyğun qrupa işlə
+  if (!ids.length) return toast('Əvvəlcə ıstakadan işləyəcəyiniz daşı seçin');
+  const f = fitMelds(ids);
+  if (!f.length) return toast('Bu daş heç bir qrupa uyğun gəlmir', true);
+  addTo(f[0], ids);
+}
+$('addBtn').onclick = () => isle();
+
 // --- Hərəkətlər ---
-function act(a) { Sfx.init(); send({ t: 'act', a }); if (['discard', 'lay', 'add'].includes(a.type)) S.sel.clear(); }
+function act(a) { Sfx.init(); send({ t: 'act', a }); if (['discard', 'lay', 'add', 'grab', 'finish'].includes(a.type)) S.sel.clear(); }
+function finishWith(id) {
+  const v = S.view;
+  if (!myTurn() || v.phase !== 'play') return toast('Sıra sizdə deyil və ya əvvəlcə daş götürün', true);
+  if (v.hand.length !== 1) return toast('Bitirmək üçün əvvəlcə bütün daşları yerə açın — sonuncu daşı göstəriciyə aparın', true);
+  act({ type: 'finish', tile: id });
+}
 $('drawBtn').onclick = () => act({ type: 'draw' });
 $('takeBtn').onclick = () => act({ type: 'take' });
 $('returnBtn').onclick = () => act({ type: 'return' });
@@ -844,7 +891,7 @@ $('layBtn').onclick = () => {
   if (!me.opened && sum < v.threshold) return toast(`Açmaq üçün ${v.threshold} xal lazımdır, ıstakada ${sum} var`, true);
   act({ type: 'lay', melds, pairs: false });
 };
-$('discardBtn').onclick = () => { const [id] = [...S.sel]; act({ type: 'discard', tile: id }); };
+$('discardBtn').onclick = () => { const [id] = [...S.sel]; if (S.view.hand.length === 1) return finishWith(id); act({ type: 'discard', tile: id }); };
 // Okeyi arxası üstə çevir (ağ görünür) — yalnız öz ekranında, oyun qaydasına təsir etmir
 $('flipBtn').onclick = () => {
   const h = handMap(), selJ = [...S.sel].filter(id => h[id] && isJoker(h[id]));
@@ -884,6 +931,7 @@ function classify(key) {
   if (S.slots.has(id)) return { type: 'mine', id };
   const sg = stagedBoxes.find(b => b.ids.includes(id)); if (sg) return { type: 'staged', gi: sg.gi };
   const m = v.table.find(m => m.tiles.some(t => t.id === id)); if (m) return { type: 'meld', meld: m };
+  if (id === v.indicator.id) return { type: 'indicator' };
   for (let s = 0; s < v.discards.length; s++) if (v.discards[s].top && v.discards[s].top.id === id) return { type: 'discard', seat: s };
   return null;
 }
@@ -923,10 +971,13 @@ function bindInput(canvas) {
     const p = planePoint(e, 0) || d.pos;
     const dz = Math.hypot(p.x - DISCARD_LOCAL.x, p.z - DISCARD_LOCAL.z);
     const meld = meldBoxes.find(b => p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1);
-    if (dz < 2.2 && myTurn() && v.phase === 'play') { act({ type: 'discard', tile: d.id }); }
+    const di = Math.hypot(p.x - IND_POS.x, p.z - IND_POS.z);
+    if (di < 1.5 && v.phase === 'play') finishWith(d.id); // sonuncu daş göstəriciyə — bitir
+    else if (dz < 2.2 && myTurn() && v.phase === 'play') { if (v.hand.length === 1) finishWith(d.id); else act({ type: 'discard', tile: d.id }); }
     else if (meld && myTurn() && v.phase === 'play' && v.players[S.you].opened && meld.kind !== 'pair') {
-      const ids = [...new Set([...[...S.slots].filter(([id]) => S.sel.has(id)).sort((a, b) => a[1] - b[1]).map(([id]) => id), d.id])];
-      act({ type: 'add', meldId: meld.id, tiles: ids });
+      const ids = [...new Set([...selIds(), d.id])];
+      const m = v.table.find(x => x.id === meld.id);
+      if (m) addTo(m, ids);
     } else {
       const pr = planePoint(e, 1.6) || p;
       if (pr.z > 9.0 && Math.abs(pr.x) < RACK.L / 2 + 1) {
@@ -944,29 +995,40 @@ function bindInput(canvas) {
   canvas.addEventListener('pointerleave', () => { if (S.hover != null && !S.drag) { S.hover = null; layout(); } });
 }
 
+let lastTap = { id: null, t: 0 };
 function tap(c) {
   const v = S.view, mt = myTurn();
   switch (c.type) {
-    case 'mine':
-      if (S.sel.has(c.id)) S.sel.delete(c.id); else S.sel.add(c.id);
+    case 'mine': {
+      const now = performance.now(), dbl = lastTap.id === c.id && now - lastTap.t < 380;
+      lastTap = { id: c.id, t: now };
+      if (dbl) { // iki dəfə toxun: daşı uyğun qrupa işlə
+        S.sel.clear(); S.sel.add(c.id);
+        if (fitMelds([c.id]).length) { isle([c.id]); break; }
+      } else if (S.sel.has(c.id)) S.sel.delete(c.id); else S.sel.add(c.id);
       S.fresh.delete(c.id); Sfx.pick(); break;
+    }
+    case 'indicator':
+      if (S.sel.size === 1) finishWith([...S.sel][0]);
+      else if (myTurn() && v.phase === 'play' && v.hand.length === 1) finishWith(v.hand[0].id);
+      break;
     case 'staged': unstage(c.gi); return;
     case 'pile': if (mt && v.phase === 'draw') act({ type: 'draw' }); break;
     case 'discard': {
       const top = v.discards[c.seat] && v.discards[c.seat].top;
       if (c.seat === seatOf(LEFT_REL()) && mt && v.phase === 'draw') act({ type: 'take' });
       // səhvən atılmış okey: atandan başqa hamı götürməyə cəhd edə bilər (vaxtı server yoxlayır)
-      else if (top && c.seat !== S.you && isJoker(top)) act({ type: 'grab' });
+      else if (top && c.seat !== S.you && isJoker(top)) {
+        if (S.sel.size !== 1) toast('Okeyi götürmək üçün əvvəlcə əlinizdən onun yerinə qoyacağınız bir daşı seçin, sonra okeyə toxunun');
+        else act({ type: 'grab', tile: [...S.sel][0] });
+      }
       break;
     }
     case 'meld': // daş işləmək: istənilən oyunçunun yerdəki qrupuna (öz və ya rəqib)
       if (!mt || v.phase !== 'play') break;
       if (!v.players[S.you].opened) { toast('Daş işləmək üçün əvvəlcə açmalısınız', true); break; }
       if (!S.sel.size) { toast('Əvvəlcə ıstakadan daşı seçin, sonra yerdəki qrupa toxunun (və ya daşı qrupun üstünə sürüşdürün)'); break; }
-      {
-        const ids = [...S.slots].filter(([id]) => S.sel.has(id)).sort((a, b) => a[1] - b[1]).map(([id]) => id);
-        act({ type: 'add', meldId: c.meld.id, tiles: ids });
-      }
+      addTo(c.meld, selIds());
       break;
   }
   layout(); renderHud();

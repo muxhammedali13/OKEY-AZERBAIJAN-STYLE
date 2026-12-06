@@ -65,6 +65,7 @@ class Game {
     this.pinnedPairsOnly = false;
     this.laid = false;
     this.okeyGrab = null;
+    this.finishTile = null;
     this.result = null;
     this.status = 'playing';
     this.startTurnClock();
@@ -127,22 +128,30 @@ class Game {
   }
   grabExpired(id, now = Date.now()) { const g = this.okeyGrab; return !!g && g.id === id && now >= g.until; }
 
-  grab(seat) {
+  // Səhvən atılan okey: götürən onun yerinə əlindən istədiyi daşı qoyur (daş sayı dəyişmir)
+  grab(seat, a = {}) {
     if (this.status !== 'playing') return { err: 'Əl bitib' };
     const g = this.okeyGrab;
     if (!g || !this.grabOpen()) return { err: 'Götürüləcək daş yoxdur' };
     if (seat === g.from) return { err: 'Öz atdığınız daşı götürə bilməzsiniz' };
     // Sırası olan və soldan götürə bilən oyunçu üçün bu adi "soldan götür"dür
     if (seat === this.turn && this.phase === 'draw' && this.leftOf(seat) === g.from) return this.act(seat, { type: 'take' });
-    this.discards[g.from].pop();
-    this.players[seat].hand.push(g.id);
+    const p = this.players[seat], put = a.tile;
+    if (put == null || !p.hand.includes(put)) return { err: 'Əvvəlcə əlinizdən okeyin yerinə qoyacağınız daşı seçin, sonra okeyə toxunun' };
+    if (this.isJoker(put)) return { err: 'Okeyin yerinə okey qoymaq olmaz' };
+    if (seat === this.turn && put === this.pinned) return { err: 'Soldan götürdüyünüz daşı vermək olmaz' };
+    const d = this.discards[g.from];
+    d[d.length - 1] = put;
+    p.hand.splice(p.hand.indexOf(put), 1);
+    p.hand.push(g.id);
     this.okeyGrab = null;
-    return { grabbed: g.id };
+    this.say(`${this.name(seat)} atılan okeyi götürdü, yerinə daş qoydu`);
+    return { grabbed: g.id, put };
   }
 
   act(seat, a) {
     if (this.status !== 'playing') return { err: 'Əl bitib' };
-    if (a.type === 'grab') return this.grab(seat);
+    if (a.type === 'grab') return this.grab(seat, a);
     if (seat !== this.turn) return { err: 'Sıra sizdə deyil' };
     const p = this.players[seat];
     switch (a.type) {
@@ -182,6 +191,18 @@ class Game {
       case 'lay': return this.lay(seat, a);
       case 'add': return this.add(seat, a);
       case 'discard': return this.discard(seat, a);
+      case 'finish': { // bitirmək: sonuncu daş göstəricinin üstünə qoyulur
+        if (this.phase !== 'play') return { err: 'Əvvəlcə daş götürün' };
+        if (p.hand.length !== 1) return { err: 'Bitirmək üçün əvvəlcə bütün daşları yerə açın — sonuncu daşı göstəriciyə aparın' };
+        const id = a.tile;
+        if (!p.hand.includes(id)) return { err: 'Bu daş əlinizdə deyil' };
+        if (this.pinned != null) return { err: 'Soldan götürdüyünüz daşı istifadə edin və ya geri qaytarın' };
+        p.hand.length = 0;
+        this.finishTile = id;
+        this.okeyGrab = null;
+        this.finish(seat, id);
+        return {};
+      }
     }
     return { err: 'Naməlum hərəkət' };
   }
@@ -361,6 +382,7 @@ class Game {
       table: this.table.map(m => ({ id: m.id, owner: m.owner, kind: m.kind, tiles: m.tiles.map(tv) })),
       discards: this.discards.map(d => ({ top: d.length ? tv(d[d.length - 1]) : null, count: d.length })),
       pileCount: this.pile.length, indicator: tv(this.indicator), okey: this.okey,
+      finishTile: this.finishTile != null ? tv(this.finishTile) : null,
       threshold: this.threshold(), maxOpen: this.maxOpen, bigOpen: this.bigOpen,
       pinned: seat === this.turn ? this.pinned : null, laid: this.laid,
       timeLeft: this.status === 'playing' ? Math.max(0, this.deadline - Date.now()) : null,

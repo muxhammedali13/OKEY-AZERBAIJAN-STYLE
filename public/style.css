@@ -208,3 +208,6 @@ input[type=range] { accent-color: var(--brass-lo); }
 .actions button:disabled, .tb-right button:disabled { background: var(--ui-dark); border-color: var(--ui-line); color: rgba(241, 235, 225, .42); box-shadow: none; opacity: 1; }
 /* Lobbi yerləri: sakit çərçivə */
 .seat { border: 1px dashed #d6cbb9; } .seat.filled { border: 1px solid #d6cbb9; background: #faf6ef; }
+
+.ptt.locked, .ptt.locked:hover { background: #2f7d46; border-color: #a5e0b8; box-shadow: 0 0 0 4px rgba(76, 175, 106, .45), 0 8px 24px #000a; }
+.ptt.locked .ptt-label { opacity: 1; }
